@@ -2,198 +2,290 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-    <title>Матка 3D</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Матка 3D: Спасайся от Спермы!</title>
     <style>
-        body { margin: 0; overflow: hidden; background: #200; touch-action: none; }
+        body { margin: 0; overflow: hidden; background-color: #1a0010; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; touch-action: none; }
         canvas { display: block; }
-        #ui { position: absolute; top: 20px; left: 20px; color: white; font-family: Arial; font-size: 20px; pointer-events: none; text-shadow: 1px 1px 2px black;}
-        #controls { position: absolute; bottom: 20px; width: 100%; display: flex; justify-content: space-between; padding: 0 20px; box-sizing: border-box; pointer-events: none;}
-        .btn { width: 80px; height: 80px; background: rgba(255,255,255,0.2); border-radius: 50%; display: flex; justify-content: center; align-items: center; font-size: 40px; color: white; pointer-events: auto; user-select: none;}
-        .btn:active { background: rgba(255,255,255,0.5); }
+        
+        #ui { position: absolute; top: 15px; left: 15px; color: white; font-size: 24px; font-weight: bold; text-shadow: 2px 2px 4px #000; pointer-events: none; z-index: 10;}
+        #score { position: absolute; top: 15px; right: 15px; color: #ffd700; font-size: 24px; font-weight: bold; text-shadow: 2px 2px 4px #000; z-index: 10;}
+        
+        /* Контейнер для кнопок */
+        #controls { position: absolute; bottom: 30px; width: 100%; display: flex; justify-content: space-between; padding: 0 30px; box-sizing: border-box; pointer-events: none; z-index: 10; }
+        
+        /* Стиль кнопок */
+        .btn { 
+            width: 80px; height: 80px; 
+            background: rgba(255, 255, 255, 0.15); 
+            border: 2px solid rgba(255, 255, 255, 0.4);
+            border-radius: 50%; 
+            display: flex; justify-content: center; align-items: center; 
+            font-size: 40px; color: white; pointer-events: auto; user-select: none;
+            backdrop-filter: blur(5px);
+            transition: transform 0.1s, background 0.1s;
+        }
+        .btn:active { background: rgba(255, 255, 255, 0.4); transform: scale(0.9); }
+        
+        #shootBtn { position: absolute; right: 30px; bottom: 130px; width: 90px; height: 90px; font-size: 45px; background: rgba(0, 255, 255, 0.2); border-color: rgba(0, 255, 255, 0.6); z-index: 10;}
+        
+        /* Экран смерти */
+        #gameover { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #ff3333; font-size: 50px; text-align: center; display: none; text-shadow: 2px 2px 10px #000; font-weight: bold; z-index: 20; pointer-events: none;}
     </style>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Подключаем Three.js (надежный CDN) -->
+    <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
 </head>
 <body>
-    <div id="ui">HP: <span id="hp">100</span> | Счёт: <span id="score">0</span></div>
+
+    <div id="ui">HP: <span id="hp">100</span></div>
+    <div id="score">Счёт: <span id="sc">0</span></div>
+    <div id="gameover">МАТКУ ЗАРАЗИЛИ!<br><span style="font-size:20px; color:#fff;">Обнови страницу</span></div>
+
     <div id="controls">
         <div class="btn" id="leftBtn">◀</div>
         <div class="btn" id="jumpBtn">▲</div>
         <div class="btn" id="rightBtn">▶</div>
     </div>
-    <div class="btn" id="shootBtn" style="position: absolute; right: 20px; bottom: 120px;">💦</div>
+    <div class="btn" id="shootBtn">💦</div>
 
     <script>
-        // Настройка 3D сцены
+        // --- БАЗОВАЯ НАСТРОЙКА СЦЕНЫ ---
         const scene = new THREE.Scene();
-        scene.background = new THREE.Color(0x1a0005);
-        scene.fog = new THREE.Fog(0x1a0005, 10, 60);
+        scene.background = new THREE.Color(0x1a0510);
+        scene.fog = new THREE.FogExp2(0x1a0510, 0.02); // Туман в глубине
 
         const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-        const renderer = new THREE.WebGLRenderer({ antialias: false });
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
         renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true; // Включаем тени
         document.body.appendChild(renderer.domElement);
 
-        // Свет
-        const light = new THREE.DirectionalLight(0xffffff, 1);
-        light.position.set(0, 10, 0);
-        scene.add(light);
-        scene.add(new THREE.AmbientLight(0x442222, 1));
+        // --- ОСВЕЩЕНИЕ ---
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+        scene.add(ambientLight);
 
-        // Пол (тоннель)
-        const floorGeo = new THREE.PlaneGeometry(20, 200);
-        const floorMat = new THREE.MeshLambertMaterial({ color: 0xaa3355 });
+        const dirLight = new THREE.DirectionalLight(0xffddee, 1);
+        dirLight.position.set(0, 20, 10);
+        dirLight.castShadow = true;
+        scene.add(dirLight);
+
+        // Красный свет снизу (атмосфера)
+        const pointLight = new THREE.PointLight(0xff0055, 2, 50);
+        pointLight.position.set(0, -5, -10);
+        scene.add(pointLight);
+
+        // --- ОКРУЖЕНИЕ (Тоннель) ---
+        // Пол
+        const floorGeo = new THREE.PlaneGeometry(30, 300, 10, 50);
+        const floorMat = new THREE.MeshStandardMaterial({ color: 0x8a2b4e, roughness: 0.8, metalness: 0.2 });
         const floor = new THREE.Mesh(floorGeo, floorMat);
         floor.rotation.x = -Math.PI / 2;
-        floor.position.z = -100;
+        floor.receiveShadow = true;
         scene.add(floor);
 
         // Стены
-        const wallGeo = new THREE.BoxGeometry(1, 10, 200);
-        const wallMat = new THREE.MeshLambertMaterial({ color: 0x662233 });
+        const wallGeo = new THREE.BoxGeometry(2, 20, 300);
+        const wallMat = new THREE.MeshStandardMaterial({ color: 0x4a152b, roughness: 0.9 });
+        
         const wallL = new THREE.Mesh(wallGeo, wallMat);
-        wallL.position.set(-10, 5, -100);
+        wallL.position.set(-15, 10, -100);
+        wallL.receiveShadow = true;
         scene.add(wallL);
+        
         const wallR = new THREE.Mesh(wallGeo, wallMat);
-        wallR.position.set(10, 5, -100);
+        wallR.position.set(15, 10, -100);
+        wallR.receiveShadow = true;
         scene.add(wallR);
 
-        // Игрок (Матка)
-        const playerGeo = new THREE.BoxGeometry(2, 2, 2);
-        const playerMat = new THREE.MeshLambertMaterial({ color: 0xff69b4 });
+        // --- ИГРОК (Матка) ---
+        const playerGeo = new THREE.SphereGeometry(1.5, 32, 32);
+        const playerMat = new THREE.MeshStandardMaterial({ color: 0xff69b4, emissive: 0x330011, roughness: 0.3 });
         const player = new THREE.Mesh(playerGeo, playerMat);
-        player.position.set(0, 1, 0);
+        player.position.set(0, 1.5, 0);
+        player.castShadow = true;
         scene.add(player);
 
-        // Переменные
+        // --- ПЕРЕМЕННЫЕ ---
         let hp = 100, score = 0;
+        let speed = 25; // Скорость игры
         let isJumping = false;
         let jumpVelocity = 0;
-        const gravity = -30;
-
+        const gravity = -40;
+        
         const enemies = [];
         const bullets = [];
 
-        // Кнопки управления
+        // --- УПРАВЛЕНИЕ (КНОПКИ) ---
         let leftPressed = false, rightPressed = false;
         
         const bindBtn = (id, pressFn, releaseFn) => {
             const el = document.getElementById(id);
             el.addEventListener('touchstart', (e) => { e.preventDefault(); pressFn(); });
             el.addEventListener('touchend', (e) => { e.preventDefault(); releaseFn(); });
+            // Для теста на ПК
             el.addEventListener('mousedown', pressFn);
             el.addEventListener('mouseup', releaseFn);
+            el.addEventListener('mouseleave', releaseFn);
         };
 
         bindBtn('leftBtn', () => leftPressed = true, () => leftPressed = false);
         bindBtn('rightBtn', () => rightPressed = true, () => rightPressed = false);
         bindBtn('jumpBtn', () => {
-            if (!isJumping) { jumpVelocity = 15; isJumping = true; }
+            if (!isJumping) { jumpVelocity = 20; isJumping = true; }
         }, () => {});
 
+        // Стрельба
         document.getElementById('shootBtn').addEventListener('touchstart', (e) => {
             e.preventDefault();
-            const bGeo = new THREE.SphereGeometry(0.5);
-            const bMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+            if(hp <= 0) return;
+            const bGeo = new THREE.SphereGeometry(0.6, 16, 16);
+            const bMat = new THREE.MeshStandardMaterial({ color: 0x00ffff, emissive: 0x005555 });
             const bullet = new THREE.Mesh(bGeo, bMat);
             bullet.position.copy(player.position);
             bullet.position.z -= 2;
+            bullet.castShadow = true;
             scene.add(bullet);
             bullets.push(bullet);
         });
 
-        // Спавн врагов
+        // --- СПАВН ВРАГОВ (СПЕРМА) ---
         let spawnTimer = 0;
         function spawnEnemy() {
-            const eGeo = new THREE.SphereGeometry(1);
-            const eMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
-            const enemy = new THREE.Mesh(eGeo, eMat);
-            enemy.position.set((Math.random() - 0.5) * 16, 1, player.position.z - 60);
-            enemy.speed = 10 + Math.random() * 10;
-            scene.add(enemy);
-            enemies.push(enemy);
+            // Создаем группу: голова + хвост
+            const enemyGroup = new THREE.Group();
+            
+            // Голова
+            const headGeo = new THREE.SphereGeometry(1.2, 16, 16);
+            const headMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 });
+            const head = new THREE.Mesh(headGeo, headMat);
+            head.castShadow = true;
+            enemyGroup.add(head);
+
+            // Хвост (цилиндр)
+            const tailGeo = new THREE.CylinderGeometry(0.2, 0.1, 4, 8);
+            const tailMat = new THREE.MeshStandardMaterial({ color: 0x88ccff, emissive: 0x002244 });
+            const tail = new THREE.Mesh(tailGeo, tailMat);
+            tail.rotation.x = Math.PI / 2;
+            tail.position.z = 2.5; // Сзади головы
+            enemyGroup.add(tail);
+
+            // Позиция и скорость
+            const randomX = (Math.random() - 0.5) * 24; // От -12 до 12
+            enemyGroup.position.set(randomX, 1.5, -100 - Math.random() * 50);
+            enemyGroup.speed = 15 + Math.random() * 15;
+            
+            scene.add(enemyGroup);
+            enemies.push(enemyGroup);
         }
 
-        // Игровой цикл
+        // --- ИГРОВОЙ ЦИКЛ ---
         const clock = new THREE.Clock();
         
         function animate() {
             requestAnimationFrame(animate);
-            const delta = clock.getDelta();
+            const delta = Math.min(clock.getDelta(), 0.1); // Ограничитель лагов
 
-            if (hp <= 0) return;
+            if (hp <= 0) {
+                renderer.render(scene, camera);
+                return;
+            }
 
-            if (leftPressed) player.position.x -= 15 * delta;
-            if (rightPressed) player.position.x += 15 * delta;
-            player.position.x = Math.max(-8, Math.min(8, player.position.x));
+            // Движение игрока
+            if (leftPressed) player.position.x -= 20 * delta;
+            if (rightPressed) player.position.x += 20 * delta;
+            
+            // Ограничители тоннеля
+            player.position.x = Math.max(-12, Math.min(12, player.position.x));
 
+            // Прыжок
             if (isJumping) {
                 player.position.y += jumpVelocity * delta;
                 jumpVelocity += gravity * delta;
-                if (player.position.y <= 1) {
-                    player.position.y = 1;
+                if (player.position.y <= 1.5) {
+                    player.position.y = 1.5;
                     isJumping = false;
                 }
             }
 
+            // Вращение игрока для красоты
+            player.rotation.x += delta * 5;
+            player.rotation.y += delta * 5;
+
+            // Спавн врагов
             spawnTimer += delta;
-            if (spawnTimer > 1.5) {
+            if (spawnTimer > 1.0) {
                 spawnEnemy();
                 spawnTimer = 0;
+                // Ускорение игры со временем
+                speed += 0.5; 
             }
 
+            // --- ЛОГИКА ВРАГОВ ---
             for (let i = enemies.length - 1; i >= 0; i--) {
                 const e = enemies[i];
                 e.position.z += e.speed * delta; 
                 
-                if (Math.abs(e.position.z - player.position.z) < 2 && 
-                    Math.abs(e.position.x - player.position.x) < 2 &&
-                    Math.abs(e.position.y - player.position.y) < 2) {
+                // Если враг врезался в игрока
+                if (Math.abs(e.position.z - player.position.z) < 2.5 && 
+                    Math.abs(e.position.x - player.position.x) < 2.5 &&
+                    Math.abs(e.position.y - player.position.y) < 2.5) {
                     hp -= 20;
                     document.getElementById('hp').innerText = hp;
                     scene.remove(e);
                     enemies.splice(i, 1);
+                    
+                    if (hp <= 0) {
+                        document.getElementById('gameover').style.display = 'block';
+                    }
                     continue;
                 }
 
+                // Если враг пролетел мимо (ты уклонился)
                 if (e.position.z > player.position.z + 5) {
                     scene.remove(e);
                     enemies.splice(i, 1);
                     score += 10;
-                    document.getElementById('score').innerText = score;
+                    document.getElementById('sc').innerText = score;
                 }
             }
 
+            // --- ЛОГИКА ПУЛЬ ---
             for (let i = bullets.length - 1; i >= 0; i--) {
                 const b = bullets[i];
-                b.position.z -= 40 * delta;
+                b.position.z -= 60 * delta; // Летят вперед
+                b.rotation.x += delta * 10;
 
                 let hit = false;
                 for (let j = enemies.length - 1; j >= 0; j--) {
                     const e = enemies[j];
-                    if (Math.abs(b.position.z - e.position.z) < 2 && 
-                        Math.abs(b.position.x - e.position.x) < 2) {
+                    if (Math.abs(b.position.z - e.position.z) < 2.5 && 
+                        Math.abs(b.position.x - e.position.x) < 2.5) {
                         scene.remove(e);
                         enemies.splice(j, 1);
                         hit = true;
                         score += 50;
-                        document.getElementById('score').innerText = score;
+                        document.getElementById('sc').innerText = score;
                         break;
                     }
                 }
 
-                if (hit || b.position.z < player.position.z - 100) {
+                if (hit || b.position.z < player.position.z - 150) {
                     scene.remove(b);
                     bullets.splice(i, 1);
                 }
             }
 
-            camera.position.set(player.position.x, player.position.y + 3, player.position.z + 8);
-            camera.lookAt(player.position.x, player.position.y, player.position.z - 5);
+            // --- КАМЕРА ---
+            // Плавно следует за игроком, смотрит немного вперед
+            camera.position.x = player.position.x;
+            camera.position.y = player.position.y + 5;
+            camera.position.z = player.position.z + 10;
+            camera.lookAt(player.position.x, player.position.y, player.position.z - 20);
 
             renderer.render(scene, camera);
         }
 
+        // Ресайз
         window.addEventListener('resize', () => {
             camera.aspect = window.innerWidth / window.innerHeight;
             camera.updateProjectionMatrix();
