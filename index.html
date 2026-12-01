@@ -3,179 +3,161 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Матка 3D: Спасайся от Спермы!</title>
+    <title>Матка 3D: Выживание</title>
     <style>
-        body { margin: 0; overflow: hidden; background-color: #1a0010; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; touch-action: none; }
+        body { margin: 0; overflow: hidden; background-color: #1a0010; font-family: Arial, sans-serif; touch-action: none; }
         canvas { display: block; }
         
         #ui { position: absolute; top: 15px; left: 15px; color: white; font-size: 24px; font-weight: bold; text-shadow: 2px 2px 4px #000; pointer-events: none; z-index: 10;}
         #score { position: absolute; top: 15px; right: 15px; color: #ffd700; font-size: 24px; font-weight: bold; text-shadow: 2px 2px 4px #000; z-index: 10;}
         
-        /* Контейнер для кнопок */
-        #controls { position: absolute; bottom: 30px; width: 100%; display: flex; justify-content: space-between; padding: 0 30px; box-sizing: border-box; pointer-events: none; z-index: 10; }
-        
-        /* Стиль кнопок */
-        .btn { 
-            width: 80px; height: 80px; 
-            background: rgba(255, 255, 255, 0.15); 
-            border: 2px solid rgba(255, 255, 255, 0.4);
-            border-radius: 50%; 
-            display: flex; justify-content: center; align-items: center; 
-            font-size: 40px; color: white; pointer-events: auto; user-select: none;
-            backdrop-filter: blur(5px);
-            transition: transform 0.1s, background 0.1s;
+        /* Мобильные кнопки (Крестовина) */
+        #dpad { position: absolute; bottom: 20px; left: 20px; width: 160px; height: 160px; z-index: 10; }
+        .dpad-btn { 
+            position: absolute; width: 50px; height: 50px; 
+            background: rgba(255, 255, 255, 0.2); border: 2px solid rgba(255,255,255,0.5); 
+            border-radius: 10px; display: flex; justify-content: center; align-items: center; 
+            font-size: 24px; color: white; user-select: none; backdrop-filter: blur(4px);
         }
-        .btn:active { background: rgba(255, 255, 255, 0.4); transform: scale(0.9); }
+        .dpad-btn:active { background: rgba(255, 255, 255, 0.5); }
         
-        #shootBtn { position: absolute; right: 30px; bottom: 130px; width: 90px; height: 90px; font-size: 45px; background: rgba(0, 255, 255, 0.2); border-color: rgba(0, 255, 255, 0.6); z-index: 10;}
+        #btnUp { top: 0; left: 55px; }
+        #btnDown { bottom: 0; left: 55px; }
+        #btnLeft { top: 55px; left: 0; }
+        #btnRight { top: 55px; right: 0; }
         
         /* Экран смерти */
-        #gameover { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #ff3333; font-size: 50px; text-align: center; display: none; text-shadow: 2px 2px 10px #000; font-weight: bold; z-index: 20; pointer-events: none;}
+        #gameover { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #ff3333; font-size: 40px; text-align: center; display: none; text-shadow: 2px 2px 10px #000; font-weight: bold; z-index: 20; pointer-events: none; white-space: nowrap;}
     </style>
-    <!-- Подключаем Three.js (надежный CDN) -->
+    <!-- Подключаем Three.js -->
     <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
 </head>
 <body>
 
     <div id="ui">HP: <span id="hp">100</span></div>
     <div id="score">Счёт: <span id="sc">0</span></div>
-    <div id="gameover">МАТКУ ЗАРАЗИЛИ!<br><span style="font-size:20px; color:#fff;">Обнови страницу</span></div>
-
-    <div id="controls">
-        <div class="btn" id="leftBtn">◀</div>
-        <div class="btn" id="jumpBtn">▲</div>
-        <div class="btn" id="rightBtn">▶</div>
+    
+    <!-- Мобильные кнопки -->
+    <div id="dpad">
+        <div class="dpad-btn" id="btnUp">▲</div>
+        <div class="dpad-btn" id="btnDown">▼</div>
+        <div class="dpad-btn" id="btnLeft">◀</div>
+        <div class="dpad-btn" id="btnRight">▶</div>
     </div>
-    <div class="btn" id="shootBtn">💦</div>
+
+    <div id="gameover">СПЕРМА ДОГНАЛА!<br><span style="font-size:20px; color:#fff;">Обнови страницу</span></div>
 
     <script>
-        // --- БАЗОВАЯ НАСТРОЙКА СЦЕНЫ ---
+        // --- СЦЕНА ---
         const scene = new THREE.Scene();
-        scene.background = new THREE.Color(0x1a0510);
-        scene.fog = new THREE.FogExp2(0x1a0510, 0.02); // Туман в глубине
+        scene.background = new THREE.Color(0x15000a);
+        scene.fog = new THREE.Fog(0x15000a, 10, 80); // Туман, чтобы не видеть края карты
 
-        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
         const renderer = new THREE.WebGLRenderer({ antialias: true });
         renderer.setSize(window.innerWidth, window.innerHeight);
-        renderer.shadowMap.enabled = true; // Включаем тени
+        renderer.shadowMap.enabled = true;
         document.body.appendChild(renderer.domElement);
 
-        // --- ОСВЕЩЕНИЕ ---
-        const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
-        scene.add(ambientLight);
-
-        const dirLight = new THREE.DirectionalLight(0xffddee, 1);
-        dirLight.position.set(0, 20, 10);
+        // --- СВЕТ ---
+        scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+        const dirLight = new THREE.DirectionalLight(0xffaabb, 1);
+        dirLight.position.set(10, 20, 10);
         dirLight.castShadow = true;
         scene.add(dirLight);
 
-        // Красный свет снизу (атмосфера)
-        const pointLight = new THREE.PointLight(0xff0055, 2, 50);
-        pointLight.position.set(0, -5, -10);
-        scene.add(pointLight);
-
-        // --- ОКРУЖЕНИЕ (Тоннель) ---
-        // Пол
-        const floorGeo = new THREE.PlaneGeometry(30, 300, 10, 50);
-        const floorMat = new THREE.MeshStandardMaterial({ color: 0x8a2b4e, roughness: 0.8, metalness: 0.2 });
+        // --- КАРТА (ПОЛ) ---
+        const floorGeo = new THREE.PlaneGeometry(100, 100, 20, 20);
+        const floorMat = new THREE.MeshStandardMaterial({ color: 0x551122, roughness: 0.8 });
         const floor = new THREE.Mesh(floorGeo, floorMat);
         floor.rotation.x = -Math.PI / 2;
         floor.receiveShadow = true;
         scene.add(floor);
 
-        // Стены
-        const wallGeo = new THREE.BoxGeometry(2, 20, 300);
-        const wallMat = new THREE.MeshStandardMaterial({ color: 0x4a152b, roughness: 0.9 });
-        
-        const wallL = new THREE.Mesh(wallGeo, wallMat);
-        wallL.position.set(-15, 10, -100);
-        wallL.receiveShadow = true;
-        scene.add(wallL);
-        
-        const wallR = new THREE.Mesh(wallGeo, wallMat);
-        wallR.position.set(15, 10, -100);
-        wallR.receiveShadow = true;
-        scene.add(wallR);
-
         // --- ИГРОК (Матка) ---
-        const playerGeo = new THREE.SphereGeometry(1.5, 32, 32);
-        const playerMat = new THREE.MeshStandardMaterial({ color: 0xff69b4, emissive: 0x330011, roughness: 0.3 });
-        const player = new THREE.Mesh(playerGeo, playerMat);
-        player.position.set(0, 1.5, 0);
-        player.castShadow = true;
-        scene.add(player);
+        const playerGroup = new THREE.Group();
+        const playerBody = new THREE.Mesh(
+            new THREE.SphereGeometry(1.5, 32, 32), 
+            new THREE.MeshStandardMaterial({ color: 0xff66aa, roughness: 0.3 })
+        );
+        playerBody.castShadow = true;
+        playerBody.position.y = 1.5;
+        playerGroup.add(playerBody);
+        playerGroup.position.set(0, 0, 0);
+        scene.add(playerGroup);
 
         // --- ПЕРЕМЕННЫЕ ---
         let hp = 100, score = 0;
-        let speed = 25; // Скорость игры
-        let isJumping = false;
-        let jumpVelocity = 0;
-        const gravity = -40;
-        
+        let playerSpeed = 15;
         const enemies = [];
-        const bullets = [];
+        const pickups = [];
+        let gameOver = false;
 
-        // --- УПРАВЛЕНИЕ (КНОПКИ) ---
-        let leftPressed = false, rightPressed = false;
-        
-        const bindBtn = (id, pressFn, releaseFn) => {
+        // --- УПРАВЛЕНИЕ (Кнопки) ---
+        const keys = { up: false, down: false, left: false, right: false };
+
+        const bindBtn = (id, key) => {
             const el = document.getElementById(id);
-            el.addEventListener('touchstart', (e) => { e.preventDefault(); pressFn(); });
-            el.addEventListener('touchend', (e) => { e.preventDefault(); releaseFn(); });
-            // Для теста на ПК
-            el.addEventListener('mousedown', pressFn);
-            el.addEventListener('mouseup', releaseFn);
-            el.addEventListener('mouseleave', releaseFn);
+            el.addEventListener('touchstart', (e) => { e.preventDefault(); keys[key] = true; });
+            el.addEventListener('touchend', (e) => { e.preventDefault(); keys[key] = false; });
+            el.addEventListener('mousedown', (e) => { e.preventDefault(); keys[key] = true; });
+            el.addEventListener('mouseup', (e) => { e.preventDefault(); keys[key] = false; });
         };
 
-        bindBtn('leftBtn', () => leftPressed = true, () => leftPressed = false);
-        bindBtn('rightBtn', () => rightPressed = true, () => rightPressed = false);
-        bindBtn('jumpBtn', () => {
-            if (!isJumping) { jumpVelocity = 20; isJumping = true; }
-        }, () => {});
-
-        // Стрельба
-        document.getElementById('shootBtn').addEventListener('touchstart', (e) => {
-            e.preventDefault();
-            if(hp <= 0) return;
-            const bGeo = new THREE.SphereGeometry(0.6, 16, 16);
-            const bMat = new THREE.MeshStandardMaterial({ color: 0x00ffff, emissive: 0x005555 });
-            const bullet = new THREE.Mesh(bGeo, bMat);
-            bullet.position.copy(player.position);
-            bullet.position.z -= 2;
-            bullet.castShadow = true;
-            scene.add(bullet);
-            bullets.push(bullet);
-        });
+        bindBtn('btnUp', 'up');
+        bindBtn('btnDown', 'down');
+        bindBtn('btnLeft', 'left');
+        bindBtn('btnRight', 'right');
 
         // --- СПАВН ВРАГОВ (СПЕРМА) ---
-        let spawnTimer = 0;
         function spawnEnemy() {
-            // Создаем группу: голова + хвост
+            if (gameOver) return;
             const enemyGroup = new THREE.Group();
             
             // Голова
-            const headGeo = new THREE.SphereGeometry(1.2, 16, 16);
-            const headMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 });
-            const head = new THREE.Mesh(headGeo, headMat);
+            const head = new THREE.Mesh(
+                new THREE.SphereGeometry(1, 16, 16), 
+                new THREE.MeshStandardMaterial({ color: 0xffffff })
+            );
             head.castShadow = true;
             enemyGroup.add(head);
 
-            // Хвост (цилиндр)
-            const tailGeo = new THREE.CylinderGeometry(0.2, 0.1, 4, 8);
-            const tailMat = new THREE.MeshStandardMaterial({ color: 0x88ccff, emissive: 0x002244 });
-            const tail = new THREE.Mesh(tailGeo, tailMat);
+            // Хвост
+            const tail = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.2, 0.1, 2.5), 
+                new THREE.MeshStandardMaterial({ color: 0x00ffff })
+            );
             tail.rotation.x = Math.PI / 2;
-            tail.position.z = 2.5; // Сзади головы
+            tail.position.z = 1.5;
             enemyGroup.add(tail);
 
-            // Позиция и скорость
-            const randomX = (Math.random() - 0.5) * 24; // От -12 до 12
-            enemyGroup.position.set(randomX, 1.5, -100 - Math.random() * 50);
-            enemyGroup.speed = 15 + Math.random() * 15;
+            // Спавн на краях карты
+            let x, z;
+            if (Math.random() > 0.5) {
+                x = (Math.random() - 0.5) * 100; // По оси X
+                z = (Math.random() > 0.5 ? 1 : -1) * 50; // По краям Z
+            } else {
+                x = (Math.random() > 0.5 ? 1 : -1) * 50; // По краям X
+                z = (Math.random() - 0.5) * 100; // По оси Z
+            }
             
+            enemyGroup.position.set(x, 1, z);
+            enemyGroup.speed = 4 + Math.random() * 4 + (score / 500); // Скорость растет
             scene.add(enemyGroup);
             enemies.push(enemyGroup);
+        }
+
+        // --- СПАВН ЛУТА (Кубы) ---
+        function spawnPickup() {
+            if (gameOver) return;
+            const p = new THREE.Mesh(
+                new THREE.BoxGeometry(1.5, 1.5, 1.5),
+                new THREE.MeshStandardMaterial({ color: 0xffd700, emissive: 0x553300 })
+            );
+            p.position.set((Math.random() - 0.5) * 80, 1, (Math.random() - 0.5) * 80);
+            p.castShadow = true;
+            scene.add(p);
+            pickups.push(p);
         }
 
         // --- ИГРОВОЙ ЦИКЛ ---
@@ -183,109 +165,101 @@
         
         function animate() {
             requestAnimationFrame(animate);
-            const delta = Math.min(clock.getDelta(), 0.1); // Ограничитель лагов
+            const delta = Math.min(clock.getDelta(), 0.1);
 
-            if (hp <= 0) {
+            if (gameOver) {
                 renderer.render(scene, camera);
                 return;
             }
 
             // Движение игрока
-            if (leftPressed) player.position.x -= 20 * delta;
-            if (rightPressed) player.position.x += 20 * delta;
-            
-            // Ограничители тоннеля
-            player.position.x = Math.max(-12, Math.min(12, player.position.x));
+            let moveX = 0, moveZ = 0;
+            if (keys.up) moveZ -= 1;
+            if (keys.down) moveZ += 1;
+            if (keys.left) moveX -= 1;
+            if (keys.right) moveX += 1;
 
-            // Прыжок
-            if (isJumping) {
-                player.position.y += jumpVelocity * delta;
-                jumpVelocity += gravity * delta;
-                if (player.position.y <= 1.5) {
-                    player.position.y = 1.5;
-                    isJumping = false;
-                }
+            // Нормализация движения по диагонали
+            if (moveX !== 0 && moveZ !== 0) {
+                moveX *= 0.707;
+                moveZ *= 0.707;
             }
 
-            // Вращение игрока для красоты
-            player.rotation.x += delta * 5;
-            player.rotation.y += delta * 5;
+            playerGroup.position.x += moveX * playerSpeed * delta;
+            playerGroup.position.z += moveZ * playerSpeed * delta;
 
-            // Спавн врагов
-            spawnTimer += delta;
-            if (spawnTimer > 1.0) {
-                spawnEnemy();
-                spawnTimer = 0;
-                // Ускорение игры со временем
-                speed += 0.5; 
+            // Ограничение карты (стены лабиринта)
+            playerGroup.position.x = Math.max(-48, Math.min(48, playerGroup.position.x));
+            playerGroup.position.z = Math.max(-48, Math.min(48, playerGroup.position.z));
+
+            // Анимация колобка (крутится при ходьбе)
+            if (moveX !== 0 || moveZ !== 0) {
+                playerBody.rotation.x += delta * 10 * moveZ;
+                playerBody.rotation.z -= delta * 10 * moveX;
             }
 
             // --- ЛОГИКА ВРАГОВ ---
             for (let i = enemies.length - 1; i >= 0; i--) {
                 const e = enemies[i];
-                e.position.z += e.speed * delta; 
                 
-                // Если враг врезался в игрока
-                if (Math.abs(e.position.z - player.position.z) < 2.5 && 
-                    Math.abs(e.position.x - player.position.x) < 2.5 &&
-                    Math.abs(e.position.y - player.position.y) < 2.5) {
-                    hp -= 20;
+                // Вектор направления к игроку
+                const dir = new THREE.Vector3().subVectors(playerGroup.position, e.position);
+                dir.y = 0; // Чтобы не летели вверх
+                dir.normalize();
+
+                // Движение врага
+                e.position.addScaledVector(dir, e.speed * delta);
+                
+                // Поворот врага лицом к игроку
+                e.lookAt(playerGroup.position);
+
+                // Проверка столкновения
+                const dist = e.position.distanceTo(playerGroup.position);
+                if (dist < 2.5) {
+                    hp -= 25;
                     document.getElementById('hp').innerText = hp;
                     scene.remove(e);
                     enemies.splice(i, 1);
-                    
+
                     if (hp <= 0) {
+                        gameOver = true;
                         document.getElementById('gameover').style.display = 'block';
                     }
                     continue;
                 }
+            }
 
-                // Если враг пролетел мимо (ты уклонился)
-                if (e.position.z > player.position.z + 5) {
-                    scene.remove(e);
-                    enemies.splice(i, 1);
-                    score += 10;
+            // --- ЛОГИКА ЛУТА ---
+            for (let i = pickups.length - 1; i >= 0; i--) {
+                const p = pickups[i];
+                p.rotation.y += delta * 2; // Крутится
+                
+                if (p.position.distanceTo(playerGroup.position) < 2.5) {
+                    scene.remove(p);
+                    pickups.splice(i, 1);
+                    score += 100;
                     document.getElementById('sc').innerText = score;
                 }
             }
 
-            // --- ЛОГИКА ПУЛЬ ---
-            for (let i = bullets.length - 1; i >= 0; i--) {
-                const b = bullets[i];
-                b.position.z -= 60 * delta; // Летят вперед
-                b.rotation.x += delta * 10;
-
-                let hit = false;
-                for (let j = enemies.length - 1; j >= 0; j--) {
-                    const e = enemies[j];
-                    if (Math.abs(b.position.z - e.position.z) < 2.5 && 
-                        Math.abs(b.position.x - e.position.x) < 2.5) {
-                        scene.remove(e);
-                        enemies.splice(j, 1);
-                        hit = true;
-                        score += 50;
-                        document.getElementById('sc').innerText = score;
-                        break;
-                    }
-                }
-
-                if (hit || b.position.z < player.position.z - 150) {
-                    scene.remove(b);
-                    bullets.splice(i, 1);
-                }
-            }
-
-            // --- КАМЕРА ---
-            // Плавно следует за игроком, смотрит немного вперед
-            camera.position.x = player.position.x;
-            camera.position.y = player.position.y + 5;
-            camera.position.z = player.position.z + 10;
-            camera.lookAt(player.position.x, player.position.y, player.position.z - 20);
+            // --- КАМЕРА (Следит сверху-сзади) ---
+            // Плавно перемещаем камеру к игроку
+            camera.position.lerp(new THREE.Vector3(
+                playerGroup.position.x, 
+                playerGroup.position.y + 18, 
+                playerGroup.position.z + 18
+            ), 0.1);
+            
+            camera.lookAt(playerGroup.position.x, playerGroup.position.y, playerGroup.position.z);
 
             renderer.render(scene, camera);
         }
 
-        // Ресайз
+        // Таймеры спавна
+        setInterval(spawnEnemy, 2000); // Враг каждые 2 секунды
+        setInterval(spawnPickup, 1500); // Лут каждые 1.5 секунды
+
+        // Запуск и ресайз
         window.addEventListener('resize', () => {
             camera.aspect = window.innerWidth / window.innerHeight;
             camera.updateProjectionMatrix();
