@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Матка 3D</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #200; touch-action: none; }
+        canvas { display: block; }
+        #ui { position: absolute; top: 20px; left: 20px; color: white; font-family: Arial; font-size: 20px; pointer-events: none; text-shadow: 1px 1px 2px black;}
+        #controls { position: absolute; bottom: 20px; width: 100%; display: flex; justify-content: space-between; padding: 0 20px; box-sizing: border-box; pointer-events: none;}
+        .btn { width: 80px; height: 80px; background: rgba(255,255,255,0.2); border-radius: 50%; display: flex; justify-content: center; align-items: center; font-size: 40px; color: white; pointer-events: auto; user-select: none;}
+        .btn:active { background: rgba(255,255,255,0.5); }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+    <div id="ui">HP: <span id="hp">100</span> | Счёт: <span id="score">0</span></div>
+    <div id="controls">
+        <div class="btn" id="leftBtn">◀</div>
+        <div class="btn" id="jumpBtn">▲</div>
+        <div class="btn" id="rightBtn">▶</div>
+    </div>
+    <div class="btn" id="shootBtn" style="position: absolute; right: 20px; bottom: 120px;">💦</div>
+
+    <script>
+        // Настройка 3D сцены
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x1a0005);
+        scene.fog = new THREE.Fog(0x1a0005, 10, 60);
+
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: false });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        // Свет
+        const light = new THREE.DirectionalLight(0xffffff, 1);
+        light.position.set(0, 10, 0);
+        scene.add(light);
+        scene.add(new THREE.AmbientLight(0x442222, 1));
+
+        // Пол (тоннель)
+        const floorGeo = new THREE.PlaneGeometry(20, 200);
+        const floorMat = new THREE.MeshLambertMaterial({ color: 0xaa3355 });
+        const floor = new THREE.Mesh(floorGeo, floorMat);
+        floor.rotation.x = -Math.PI / 2;
+        floor.position.z = -100;
+        scene.add(floor);
+
+        // Стены
+        const wallGeo = new THREE.BoxGeometry(1, 10, 200);
+        const wallMat = new THREE.MeshLambertMaterial({ color: 0x662233 });
+        const wallL = new THREE.Mesh(wallGeo, wallMat);
+        wallL.position.set(-10, 5, -100);
+        scene.add(wallL);
+        const wallR = new THREE.Mesh(wallGeo, wallMat);
+        wallR.position.set(10, 5, -100);
+        scene.add(wallR);
+
+        // Игрок (Матка)
+        const playerGeo = new THREE.BoxGeometry(2, 2, 2);
+        const playerMat = new THREE.MeshLambertMaterial({ color: 0xff69b4 });
+        const player = new THREE.Mesh(playerGeo, playerMat);
+        player.position.set(0, 1, 0);
+        scene.add(player);
+
+        // Переменные
+        let hp = 100, score = 0;
+        let isJumping = false;
+        let jumpVelocity = 0;
+        const gravity = -30;
+
+        const enemies = [];
+        const bullets = [];
+
+        // Кнопки управления
+        let leftPressed = false, rightPressed = false;
+        
+        const bindBtn = (id, pressFn, releaseFn) => {
+            const el = document.getElementById(id);
+            el.addEventListener('touchstart', (e) => { e.preventDefault(); pressFn(); });
+            el.addEventListener('touchend', (e) => { e.preventDefault(); releaseFn(); });
+            el.addEventListener('mousedown', pressFn);
+            el.addEventListener('mouseup', releaseFn);
+        };
+
+        bindBtn('leftBtn', () => leftPressed = true, () => leftPressed = false);
+        bindBtn('rightBtn', () => rightPressed = true, () => rightPressed = false);
+        bindBtn('jumpBtn', () => {
+            if (!isJumping) { jumpVelocity = 15; isJumping = true; }
+        }, () => {});
+
+        document.getElementById('shootBtn').addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            const bGeo = new THREE.SphereGeometry(0.5);
+            const bMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+            const bullet = new THREE.Mesh(bGeo, bMat);
+            bullet.position.copy(player.position);
+            bullet.position.z -= 2;
+            scene.add(bullet);
+            bullets.push(bullet);
+        });
+
+        // Спавн врагов
+        let spawnTimer = 0;
+        function spawnEnemy() {
+            const eGeo = new THREE.SphereGeometry(1);
+            const eMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+            const enemy = new THREE.Mesh(eGeo, eMat);
+            enemy.position.set((Math.random() - 0.5) * 16, 1, player.position.z - 60);
+            enemy.speed = 10 + Math.random() * 10;
+            scene.add(enemy);
+            enemies.push(enemy);
+        }
+
+        // Игровой цикл
+        const clock = new THREE.Clock();
+        
+        function animate() {
+            requestAnimationFrame(animate);
+            const delta = clock.getDelta();
+
+            if (hp <= 0) return;
+
+            if (leftPressed) player.position.x -= 15 * delta;
+            if (rightPressed) player.position.x += 15 * delta;
+            player.position.x = Math.max(-8, Math.min(8, player.position.x));
+
+            if (isJumping) {
+                player.position.y += jumpVelocity * delta;
+                jumpVelocity += gravity * delta;
+                if (player.position.y <= 1) {
+                    player.position.y = 1;
+                    isJumping = false;
+                }
+            }
+
+            spawnTimer += delta;
+            if (spawnTimer > 1.5) {
+                spawnEnemy();
+                spawnTimer = 0;
+            }
+
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const e = enemies[i];
+                e.position.z += e.speed * delta; 
+                
+                if (Math.abs(e.position.z - player.position.z) < 2 && 
+                    Math.abs(e.position.x - player.position.x) < 2 &&
+                    Math.abs(e.position.y - player.position.y) < 2) {
+                    hp -= 20;
+                    document.getElementById('hp').innerText = hp;
+                    scene.remove(e);
+                    enemies.splice(i, 1);
+                    continue;
+                }
+
+                if (e.position.z > player.position.z + 5) {
+                    scene.remove(e);
+                    enemies.splice(i, 1);
+                    score += 10;
+                    document.getElementById('score').innerText = score;
+                }
+            }
+
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                const b = bullets[i];
+                b.position.z -= 40 * delta;
+
+                let hit = false;
+                for (let j = enemies.length - 1; j >= 0; j--) {
+                    const e = enemies[j];
+                    if (Math.abs(b.position.z - e.position.z) < 2 && 
+                        Math.abs(b.position.x - e.position.x) < 2) {
+                        scene.remove(e);
+                        enemies.splice(j, 1);
+                        hit = true;
+                        score += 50;
+                        document.getElementById('score').innerText = score;
+                        break;
+                    }
+                }
+
+                if (hit || b.position.z < player.position.z - 100) {
+                    scene.remove(b);
+                    bullets.splice(i, 1);
+                }
+            }
+
+            camera.position.set(player.position.x, player.position.y + 3, player.position.z + 8);
+            camera.lookAt(player.position.x, player.position.y, player.position.z - 5);
+
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    </script>
+</body>
+</html>
